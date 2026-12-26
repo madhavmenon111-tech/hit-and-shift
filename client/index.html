@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HIT &amp; SHIFT v1</title>
+<link href="https://fonts.googleapis.com/css2?family=Russo+One&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#9bd8ff;color:#fff;user-select:none;font:15px/1.4 'Russo One',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+canvas{display:block}[hidden]{display:none!important}
+.arc{background:linear-gradient(160deg,#2b3670,#141a3a 45%);border-top:3px solid #14e0ff;border-bottom:3px solid #ff5a4e;clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px)}
+#fps{position:fixed;top:10px;left:10px;font-size:12px;text-shadow:0 1px 2px #000}
+#top{position:fixed;top:8px;left:50%;translate:-50% 0;width:min(340px,70vw);padding:4px 16px 8px;text-align:center}
+#score{display:flex;justify-content:space-between;align-items:center}#clock{font-size:28px;display:inline-block}
+#hn{color:#14e0ff}#cn{color:#ff5a4e}#prog{height:4px;background:#ffd23f}.urgent{color:#ff5a4e}
+#banner{position:fixed;top:92px;left:50%;translate:-50% 0;padding:6px 24px;font-size:22px;white-space:nowrap;color:#ffd23f}
+#feed{position:fixed;top:96px;right:10px;font-size:12px;pointer-events:none}
+#feed div{padding:4px 12px;margin-bottom:5px;white-space:pre-line}
+#dock{position:fixed;bottom:10px;left:50%;translate:-50% 0;display:flex;gap:8px;white-space:nowrap}
+.ab{width:84px;padding:6px 0;text-align:center;border-radius:8px;border:2px solid #fff;background:conic-gradient(#0b0f26e6 calc(var(--p,0)*1turn),#178bb5 0)}
+.ab::after{content:attr(data-t);display:block;font-size:12px;color:#ffd23f}
+.plate{position:fixed;left:0;top:0;font-size:11px;white-space:nowrap;pointer-events:none;padding:0 6px;border-radius:3px;color:#10162f}
+.pop{position:fixed;left:0;top:0;opacity:0;pointer-events:none;font-size:24px;white-space:nowrap;text-shadow:0 3px 0 #141a3a;translate:-50% -100%}
+#flash{position:fixed;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 120px 30px #5ff}
+#count{position:fixed;inset:28% 0 auto;text-align:center;font-size:90px;pointer-events:none;text-shadow:0 6px 0 #141a3a}
+#panel{position:fixed;left:50%;top:50%;translate:-50% -50%;width:min(580px,90vw);max-height:90vh;overflow:auto;padding:14px 18px;box-sizing:border-box;text-align:center}
+h1{margin:4px 0;font-size:clamp(20px,5vw,32px)}
+input,select,button{font:inherit;margin:5px;padding:8px 14px;border-radius:4px;border:2px solid #14e0ff}
+button{background:#ffd23f;border-color:#fff;color:#141a3a;cursor:pointer}button:hover{filter:brightness(1.2)}
+#cols{display:flex;flex-wrap:wrap;gap:10px;text-align:left;font-size:13px}#cols section{flex:1 1 220px}
+#cols p,#podium span{background:#ffffff14;margin:4px 0;padding:4px 8px}
+#podium{display:flex;justify-content:center;gap:6px;font-size:13px}
+#bar{height:5px;background:#14e0ff;margin-top:8px}
+#err{position:fixed;top:40%;left:50%;translate:-50% 0;z-index:5;padding:12px 20px;text-align:center;color:#ff8a7a}
+#mute{position:fixed;top:32px;left:6px;font-size:12px;padding:4px 8px}#spec{position:fixed;top:60px;left:10px;padding:4px 10px}
+#code{font-size:34px;letter-spacing:8px;color:#ffd23f}#join{text-transform:uppercase;width:8ch}
+</style>
+</head>
+<body>
+<div id="fps">FPS --</div><button id="mute"></button><div id="spec" class="arc" hidden>SPECTATOR: you join next round</div>
+<div id="err" class="arc" hidden></div>
+<div id="flash"></div><div id="plates"></div>
+<div id="top" class="arc" hidden><div id="score"><span id="hn"></span><span id="clock"></span><span id="cn"></span></div><div id="prog"></div></div>
+<div id="banner" class="arc" hidden></div><div id="feed"></div>
+<div id="dock" hidden><div class="ab">SPACE<br>Dive</div><div class="ab">Q<br>Blast Wall</div><div class="ab">E<br>EMP</div></div>
+<div id="drive" class="arc" hidden style="position:fixed;bottom:10px;left:50%;translate:-50% 0;padding:8px 18px;white-space:nowrap">WASD drive, Space drift</div>
+<div id="count"></div>
+<div id="panel" class="arc">
+  <div id="home"><h1>HIT &amp; SHIFT</h1><input id="nick" maxlength="16" placeholder="Nickname" aria-label="Nickname"><br>
+    <button id="create">Create Room</button><br><input id="join" maxlength="6" placeholder="CODE" aria-label="Room code"><button id="joinBtn">Join Room</button></div>
+  <div id="lobby" hidden><div id="code"></div><button id="copy">Copy code</button><div id="roster"></div>
+    <label>Bots <select id="bots"><option>0</option><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option></select></label>
+    <label>Start as <select id="role"><option value="human">Human</option><option value="car">Car</option></select></label><br>
+    <button id="start">Start Match</button><button class="leave">Leave</button><p>WASD move, Space dive or drift, Q wall, E EMP</p></div>
+  <div id="ended" hidden><h1 id="winner"></h1><p id="mvp"></p><div id="podium"></div><div id="cols"><section id="survivors"></section><section id="cars"></section></div>
+    <button id="rematch">Rematch</button><button id="back">Lobby</button><button class="leave">Leave</button><div id="auto"></div><div id="bar"></div></div>
+</div>
+
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import { CD_MAX, DURATION, MATCH_STATE, sanitizeNick } from '../shared/rules.js';
+import { createNet } from './net.js';
+import * as sfx from './sfx.js';
+// ---------- Settings ----------
+const CAM = new THREE.Vector3(0, 15, 11);
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const rand = (a = 1) => (Math.random() - .5) * 2 * a;
+const clamp = THREE.MathUtils.clamp;
+
+// ---------- Renderer, scene, light ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9bd8ff);
+scene.fog = new THREE.Fog(0x9bd8ff, 45, 125);
+const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, .1, 200);
+scene.add(new THREE.HemisphereLight(0xcfeaff, 0x9a7450, 1.25));
+const sun = new THREE.DirectionalLight(0xffd596, 2.7);
+sun.position.set(35, 28, 12);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, far: 110 });
+sun.shadow.normalBias = .03;
+const rim = new THREE.DirectionalLight(0x62b8ff, 1.3);
+rim.position.set(-25, 15, -30);
+scene.add(sun, rim);
+
+// ---------- Helpers ----------
+const std = color => new THREE.MeshStandardMaterial({ color, roughness: .75, flatShading: true });
+const glow = (color, opacity = 1) => new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+function mesh(geo, mat, x = 0, y = 0, z = 0, parent = scene) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  m.castShadow = m.receiveShadow = !mat.transparent;
+  parent.add(m);
+  return m;
+}
+const box = (w, h, d, mat, x, y, z, p) => mesh(new THREE.BoxGeometry(w, h, d), mat, x, y, z, p);
+function flat(geo, mat, y = .05, parent = scene) {
+  const m = mesh(geo, mat, 0, y, 0, parent);
+  m.rotation.x = -Math.PI / 2;
+  return m;
+}
+
+// ---------- Procedural rooftop floor ----------
+function floorTexture() {
+  const c = document.createElement('canvas'), S = 2048, P = S / 60;
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  g.fillStyle = '#626a80'; g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 26000; i++) {
+    g.fillStyle = Math.random() < .5 ? 'rgba(255,215,180,.09)' : 'rgba(25,10,35,.14)';
+    g.fillRect(Math.random() * S, Math.random() * S, 3, 3);
+  }
+  g.translate(S / 2, S / 2); g.scale(P, P); // draw in metres
+  const line = (color, w, draw, dash = []) => {
+    g.strokeStyle = color; g.lineWidth = w; g.setLineDash(dash);
+    g.beginPath(); draw(); g.stroke();
+  };
+  const ring = (r, color, w, dash) => line(color, w, () => g.arc(0, 0, r, 0, 7), dash);
+  for (let k = -30; k <= 30; k += 6) line('rgba(30,15,35,.25)', .08, () => { g.moveTo(k, -30); g.lineTo(k, 30); g.moveTo(-30, k); g.lineTo(30, k); });
+  g.fillStyle = '#4d5470'; g.beginPath(); g.arc(0, 0, 11, 0, 7); g.fill();
+  ring(11, '#f2dcc4', .28); ring(7, '#f2dcc4', .16, [1.4, 1.2]); ring(3, '#ffbd45', .4);
+  for (let k = 0; k < 8; k++) {
+    line('#ffd23f', .35, () => { g.moveTo(8.4, -.5); g.lineTo(9, .4); g.lineTo(9.6, -.5); });
+    g.rotate(Math.PI / 4);
+  }
+  for (let a = 0; a < 4; a++) {
+    line('#ffbd45', .18, () => { g.moveTo(12, 0); g.lineTo(28, 0); }, [1.6, 1.4]);
+    for (let s = -2; s <= 2; s++) line('#f2dcc4', .45, () => { g.moveTo(11.6, s); g.lineTo(13.4, s); });
+    g.rotate(Math.PI / 2);
+  }
+  for (let i = 0; i < 16; i++) { // tyre skids, in pairs
+    const x = rand(10), y = rand(10), r = 3 + Math.random() * 5, a = rand(3.1), len = .5 + Math.random();
+    for (const o of [0, .8]) line('rgba(18,8,22,.3)', .22, () => g.arc(x, y, r + o, a, a + len));
+  }
+  line('#d9a47c', .5, () => g.rect(-29.5, -29.5, 59, 59));
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+flat(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ map: floorTexture(), roughness: .9 }), 0).castShadow = false;
+flat(new THREE.PlaneGeometry(220, 220), std(0x43b581), -.2).castShadow = false;
+const crowd = new THREE.InstancedMesh(new THREE.BoxGeometry(.6, .9, .6), new THREE.MeshLambertMaterial(), 720);
+const hues = [0xffd23f, 0xff5a4e, 0x14e0ff, 0xffffff, 0x8b6cff], up = new THREE.Vector3(0, 1, 0);
+let seat = 0;
+for (let side = 0; side < 4; side++) { // side 0 faces the camera, so it stays low
+  const stand = new THREE.Group(); stand.rotation.y = side * Math.PI / 2; scene.add(stand);
+  for (let k = 0; k < 3; k++) {
+    const h = side ? 4 + k * 1.6 : 1.2 + k, r = 32.5 + k * 2.4;
+    box(62, h, 2.4, std(k % 2 ? 0x3556c4 : 0x4f78ec), 0, h / 2, r, stand).castShadow = false;
+    for (let j = 0; j < 60; j++, seat++) {
+      const v = new THREE.Vector3(j - 29.5, h + .45, r).applyAxisAngle(up, stand.rotation.y);
+      crowd.setMatrixAt(seat, new THREE.Matrix4().makeTranslation(v.x, v.y, v.z));
+      crowd.setColorAt(seat, new THREE.Color(hues[Math.floor(Math.random() * 5)]));
+    }
+  }
+  if (side) for (let a = -25; a <= 25; a += 10) {
+    box(.14, 2.6, .14, std(0xffffff), a, 5.4, 30.7, stand);
+    box(1.8, 1, .08, std(hues[(a + 25) / 10 % 3]), a + .95, 6.2, 30.7, stand);
+  }
+  if (side) { // overhead gantry
+    for (const x of [-11, 11]) box(.7, 9, .7, std(0xffffff), x, 4.5, 31.6, stand);
+    for (let j = 0; j < 22; j++) box(1, 1.4, .5, std(j % 2 ? 0x222a44 : 0xffd23f), j - 10.5, 9, 31.6, stand);
+  }
+}
+scene.add(crowd);
+for (const x of [-38, 38]) for (const z of [-38, 38]) {
+  box(.7, 15, .7, std(0xdfe8ff), x, 7.5, z);
+  box(3.2, 1.6, 1, glow(0xfff1c4), x, 15, z);
+}
+
+// ---------- Map and colliders (AABBs on XZ) ----------
+const solid = () => {}; // collision lives in shared/rules.js
+const wallMat = std(0x4b3a54), trim = std(0xe6a87a), concrete = std(0xcbbcb4), leaf = std(0x4f8a67), lamp = glow(0xffe2a6);
+for (const s of [-1, 1]) {
+  for (const [x, z, w, d] of [[0, s * 30.5, 62, 1], [s * 30.5, 0, 1, 60]]) {
+    const H = z === 30.5 ? 1.6 : 4; // camera-side wall stays low
+    box(w, H, d, wallMat, x, H / 2, z); box(w, .25, d, trim, x, H + .1, z); solid(x, z, w, d);
+  }
+}
+// Perimeter bollards, 12 m apart
+for (let a = -24; a <= 24; a += 12) for (let b = -24; b <= 24; b += 12) {
+  if (Math.max(Math.abs(a), Math.abs(b)) !== 24) continue;
+  mesh(new THREE.CylinderGeometry(.45, .6, 1.2, 8), concrete, a, .6, b);
+  mesh(new THREE.CylinderGeometry(.47, .47, .15, 8), lamp, a, 1.05, b);
+  solid(a, b, 1.2, 1.2);
+}
+// Jersey barriers
+for (const [x, z, w, d] of [[0, -17, 6, .9], [0, 17, 6, .9], [-17, 0, .9, 6], [17, 0, .9, 6]]) {
+  box(w, .35, d, concrete, x, .18, z);
+  box(w > d ? w : .45, .85, w > d ? .45 : d, concrete, x, .75, z);
+  solid(x, z, w, d);
+}
+// Containers, stepped planters and corner light poles
+for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+  const x = sx * 14, z = sz * 14;
+  if (sx === sz) {
+    mesh(chamfer(5, 2.2, 2.4, .14), std(sx > 0 ? 0xffb62e : 0x8b5cf6), x, 0, z);
+    for (let k = -2; k <= 2; k++) box(.14, 1.8, 2.45, trim, x + k * .9, 1.1, z);
+    box(5, .12, 2.4, concrete, x, .06, z); solid(x, z, 5, 2.4);
+  } else {
+    box(3.2, .6, 3.2, wallMat, x, .3, z); box(3.2, .14, 3.2, trim, x, .65, z); box(2.2, .5, 2.2, concrete, x, .95, z); solid(x, z, 3.2, 3.2);
+    for (let k = 0; k < 5; k++) mesh(new THREE.IcosahedronGeometry(.5), leaf, x + rand(.7), 1.5, z + rand(.7));
+  }
+  box(.8, 6, .8, wallMat, sx * 29.5, 3, sz * 29.5); solid(sx * 29.5, sz * 29.5, .8, .8);
+  box(.9, .4, .9, lamp, sx * 29.2, 6, sz * 29.2);
+}
+
+// ---------- Characters ----------
+function makeHuman(team, me) {
+  const g = new THREE.Group(), spin = new THREE.Group(), rig = new THREE.Group();
+  spin.position.y = .9; rig.position.y = -.9; spin.add(rig); g.add(spin);
+  const jacket = std(team), dark = std(0x241a33), skin = std(0xf0b68e);
+  box(.6, .7, .36, jacket, 0, 1.2, 0, rig);
+  mesh(new THREE.IcosahedronGeometry(.27, 1), skin, 0, 1.8, 0, rig);
+  mesh(new THREE.SphereGeometry(.29, 8, 4, 0, 7, 0, 1.4), dark, 0, 1.84, -.03, rig);
+  box(.4, .11, .12, glow(0x7ff7ff), 0, 1.8, .23, rig);
+  const limb = (x, y, len, mat) => {
+    const p = new THREE.Group();
+    p.position.set(x, y, 0); rig.add(p);
+    box(.2, len, .22, mat, 0, -len / 2, 0, p);
+    return p;
+  };
+  const legs = [limb(-.17, .86, .86, dark), limb(.17, .86, .86, dark)];
+  const arms = [limb(-.42, 1.5, .65, jacket), limb(.42, 1.5, .65, jacket)];
+  flat(new THREE.RingGeometry(.75, me ? 1 : .88, 28), glow(me ? 0xffffff : team, .9), .06, g);
+  flat(new THREE.CircleGeometry(.3, 3, Math.PI * 1.5), glow(team), .07, g).position.z = 1.3;
+  return { g, spin, legs, arms };
+}
+function chamfer(w, h, l, b) {
+  const x = w / 2 - b, z = l / 2 - b, c = .25;
+  const s = new THREE.Shape([[-x + c, -z], [x - c, -z], [x, -z + c], [x, z - c], [x - c, z], [-x + c, z], [-x, z - c], [-x, -z + c]].map(p => new THREE.Vector2(...p)));
+  return new THREE.ExtrudeGeometry(s, { depth: h - 2 * b, bevelSize: b, bevelThickness: b, bevelSegments: 1 }).rotateX(-Math.PI / 2).translate(0, b, 0);
+}
+const bodyGeo = chamfer(1.7, .6, 2.9, .14), cabGeo = chamfer(1.3, .55, 1.4, .12);
+const wheelGeo = new THREE.CylinderGeometry(.38, .38, .3, 10).rotateZ(Math.PI / 2);
+function makeCar(me) {
+  const g = new THREE.Group(), chassis = new THREE.Group(), paint = std(me ? 0xff8a2a : 0xff5a4e), tail = glow(0x8a1020), tyre = std(0x1c1424);
+  g.add(chassis);
+  mesh(bodyGeo, paint, 0, .28, 0, chassis);
+  mesh(cabGeo, std(0x25375a), 0, .84, -.25, chassis);
+  box(1.1, .1, .8, paint, 0, 1.42, -.3, chassis);
+  box(1.6, .08, .3, tyre, 0, 1.08, -1.35, chassis);
+  for (const s of [-.55, .55]) {
+    box(.38, .16, .08, glow(0xfff2c0), s, .62, 1.46, chassis);
+    box(.42, .16, .08, tail, s, .62, -1.46, chassis);
+    flat(new THREE.CircleGeometry(5.5, 12, Math.PI * 1.5 - .22, .44), glow(0xffe6a0, .14), .08, g).position.set(s, .08, 1.4);
+  }
+  const wheels = [[-.9, .95], [.9, .95], [-.9, -.95], [.9, -.95]].map(([x, z]) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(x, .38, z); g.add(pivot);
+    const w = mesh(wheelGeo, tyre, 0, 0, 0, pivot);
+    box(.32, .5, .12, concrete, 0, 0, 0, w);
+    return { pivot, w };
+  });
+  const ring = flat(new THREE.RingGeometry(1.6, me ? 1.85 : 1.72, 32), glow(me ? 0xffffff : 0xff5a4e, .9), .06, g);
+  return { g, chassis, wheels, tail, ring };
+}
+// ---------- Pooled particles (one draw call) ----------
+const N = 400, parts = Array.from({ length: N }, () => ({ life: 0 })), dummy = new THREE.Object3D(), tint = new THREE.Color();
+const pm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1), new THREE.MeshBasicMaterial(), N);
+pm.frustumCulled = false;
+dummy.scale.setScalar(0); dummy.updateMatrix();
+for (let i = 0; i < N; i++) { pm.setMatrixAt(i, dummy.matrix); pm.setColorAt(i, tint); }
+scene.add(pm);
+let next = 0;
+function emit(x, y, z, color, n, speed, size, life, grav = 0) {
+  while (n--) {
+    const i = next++ % N;
+    Object.assign(parts[i], { x, y, z, vx: rand(speed), vy: Math.random() * speed * .6, vz: rand(speed), size, life, max: life, grav });
+    pm.setColorAt(i, tint.set(color));
+  }
+  pm.instanceColor.needsUpdate = true;
+}
+function updateParticles(dt) {
+  parts.forEach((p, i) => {
+    if (p.life <= 0) return;
+    p.life -= dt; p.vy -= p.grav * dt;
+    p.x += p.vx * dt; p.y = Math.max(.05, p.y + p.vy * dt); p.z += p.vz * dt;
+    dummy.position.set(p.x, p.y, p.z);
+    dummy.scale.setScalar(p.size * Math.max(0, p.life / p.max));
+    dummy.updateMatrix(); pm.setMatrixAt(i, dummy.matrix);
+  });
+  pm.instanceMatrix.needsUpdate = true;
+}
+
+
+// ---------- Network view state ----------
+const { LOBBY, COUNTDOWN, PLAYING, ENDED } = MATCH_STATE;
+const $ = id => document.getElementById(id);
+const name = v => sanitizeNick(v), tag = e => name(e.name) + (e.bot ? ' [BOT]' : '');
+let code = null, myId = null, token = null, snap = null, buffer = [], renderTick = 0, seq = -1, lastTick = -1, retryUntil = 0, retryId = 0;
+const views = new Map(), walls = new Map(), rings = [], feed = [];
+const shared = [bodyGeo, cabGeo, wheelGeo, concrete];
+function destroy(g) {
+  g.traverse(o => { if (o.isMesh || o.isLineSegments) for (const r of [o.geometry, o.material]) if (!shared.includes(r)) r.dispose(); });
+  scene.remove(g);
+}
+
+// ---------- DOM effects ----------
+const popups = Array.from({ length: 4 }, () => document.body.appendChild(Object.assign(document.createElement('div'), { className: 'pop' })));
+const feedEls = [0, 1, 2].map(() => $('feed').appendChild(document.createElement('div')));
+let popI = 0, flashT = 0, bannerT = 0, shake = 0, kick = 0, orbit = 0;
+const proj = new THREE.Vector3(), camTarget = new THREE.Vector3();
+function popup(text, color, x, z) {
+  const el = popups[popI++ % 4], v = proj.set(x, 2.5, z).project(camera);
+  el.textContent = text; el.style.color = color; el.life = 1;
+  el.style.left = clamp((v.x + 1) * 50, 15, 85) + '%'; el.style.top = clamp((1 - v.y) * 50, 28, 85) + '%';
+}
+function clearFx() {
+  sfx.stopAll(); keys.clear(); feed.length = 0; flashT = bannerT = shake = kick = 0;
+  for (const el of popups) { el.life = 0; el.textContent = ''; }
+  for (const v of views.values()) removeView(v);
+  views.clear();
+  for (const w of walls.values()) destroy(w);
+  walls.clear();
+  for (const r of rings.splice(0)) destroy(r);
+  dummy.scale.setScalar(0); dummy.updateMatrix();
+  parts.forEach((p, i) => { p.life = 0; pm.setMatrixAt(i, dummy.matrix); });
+  pm.instanceMatrix.needsUpdate = true;
+}
+
+// ---------- Messages ----------
+let errId = 0;
+function banner(text, ms = 4000) {
+  clearTimeout(errId);
+  $('err').textContent = text; $('err').hidden = !text;
+  if (text && ms) errId = setTimeout(() => { $('err').hidden = true; }, ms);
+}
+function goHome(message) {
+  net.close(); clearTimeout(retryId); clearFx();
+  code = token = myId = snap = null; buffer = []; retryUntil = 0;
+  ui(); banner(message || '');
+}
+const net = createNet({
+  onMessage(m) {
+    if (m.type === 'room_joined') {
+      code = m.code; myId = m.playerId; token = m.token; seq = lastTick = -1; buffer = []; snap = null; retryUntil = 0; banner(''); ui();
+    } else if (m.type === 'error') {
+      if (['room_closed', 'room_not_found', 'room_full'].includes(m.code)) goHome(m.message); else banner(m.message);
+    } else if (m.type === 'snapshot') {
+      if (m.roomCode !== code || m.matchSeq < seq || m.serverTick <= lastTick) return;
+      if (m.matchSeq !== seq || m.state !== snap?.state) { if (m.matchSeq !== seq) clearFx(); keys.clear(); document.activeElement?.blur?.(); buffer = []; }
+      seq = m.matchSeq; lastTick = m.serverTick; snap = m;
+      buffer.push(m); if (buffer.length > 30) buffer.shift();
+      if (buffer.length === 1) renderTick = m.serverTick;
+      ui();
+    } else if (m.type === 'event' && m.roomCode === code && m.matchSeq >= seq) onEvent(m);
+  },
+  onDrop() {
+    if (!token) return goHome('Could not reach the server');
+    retryUntil ||= Date.now() + 10000;
+    if (Date.now() > retryUntil) return goHome('Connection lost');
+    keys.clear(); banner('Connection lost. Reconnecting…', 0);
+    retryId = setTimeout(() => net.open({ type: 'join_room', code, token }), 1000);
+  }
+});
+function onEvent(m) {
+  sfx.play(m.name);
+  const at = id => snap?.ents.find(e => e.id === id);
+  if (m.name === 'hit') {
+    const e = at(m.humanId), mine = m.humanId === myId;
+    $('banner').textContent = `${name(m.car)} HIT ${name(m.human)}`; bannerT = 1.6; flashT = .4;
+    feed.unshift({ text: `${name(m.car)} HIT ${name(m.human)}\n${name(m.human)} → CAR`, life: 4 }); feed.length = Math.min(feed.length, 3);
+    if (e) {
+      emit(e.x, 1, e.z, 0xffd14a, 50, 11, .2, .7, 16); emit(e.x, 1, e.z, 0xff4f7d, 30, 8, .25, .6, 8);
+      popup(mine ? 'CAUGHT!' : '+CONVERTED!', mine ? '#ff5f7a' : '#ffd14a', e.x, e.z);
+    }
+    if (mine || m.carId === myId) { shake = .7; kick = -7; }
+  } else if (m.name === 'close_call') {
+    const e = at(m.humanId);
+    if (e && (m.humanId === myId || m.carId === myId)) { popup('CLOSE CALL!', '#7ff7ff', e.x, e.z); flashT = .4; }
+  } else if (m.name === 'wall_spawn') {
+    emit(m.x, .2, m.z, 0xd9b8a0, 24, 5, .28, .6);
+    if (m.playerId === myId) shake = .25;
+  } else if (m.name === 'emp') {
+    const r = flat(new THREE.RingGeometry(.85, 1, 48), glow(0x8ffcff), .12);
+    r.position.set(m.x, .12, m.z); r.userData.t = 0; rings.push(r);
+    if (m.playerId === myId) shake = .4;
+  } else if (m.name === 'dash') { if (m.playerId === myId) kick = 7; }
+  else if (m.name === 'chat') {
+    if (m.text === 'NO ROOM') { const e = at(myId); if (e) popup('NO ROOM', '#ffffff', e.x, e.z); }
+    else { feed.unshift({ text: String(m.text), life: 4 }); feed.length = Math.min(feed.length, 3); }
+  }
+}
+
+// ---------- UI (driven only by snapshots) ----------
+let shown = '';
+function ui() {
+  const state = snap?.state, live = state === COUNTDOWN || state === PLAYING, host = snap?.hostId === myId;
+  const me = snap?.players.find(p => p.id === myId);
+  $('panel').hidden = live;
+  $('home').hidden = !!code;
+  $('lobby').hidden = !code || state !== LOBBY;
+  $('ended').hidden = state !== ENDED;
+  $('top').hidden = !live;
+  $('spec').hidden = !me?.spectator;
+  if (!live) $('dock').hidden = $('drive').hidden = true;
+  $('code').textContent = code || '';
+  if (!snap) { shown = ''; return; }
+  $('start').hidden = $('rematch').hidden = $('back').hidden = !host;
+  $('bots').disabled = !host;
+  if (document.activeElement !== $('bots')) $('bots').value = snap.bots;
+  if (me && document.activeElement !== $('role')) $('role').value = me.role;
+  const key = state + seq + JSON.stringify(snap.players) + host;
+  if (key === shown) return;
+  shown = key;
+  $('roster').innerHTML = snap.players.map(p => `<p>${name(p.name)}${p.id === snap.hostId ? ' (host)' : ''}${p.id === myId ? ' (you)' : ''}: ${p.role === 'car' ? 'car' : 'human'}${p.connected ? '' : ', reconnecting'}</p>`).join('');
+  if (state === ENDED) results();
+}
+function results() {
+  const score = e => e.hits * 60 + e.surv + e.near * 10, secs = e => e.surv.toFixed(1) + 's';
+  const ranked = [...snap.ents].sort((a, b) => score(b) - score(a));
+  const alive = ranked.filter(e => !e.car), cars = ranked.filter(e => e.car).sort((a, b) => b.hits - a.hits);
+  $('winner').textContent = alive.length ? 'HUMANS SURVIVED' : 'CARS SWEPT THE ARENA';
+  $('winner').style.color = alive.length ? '#14e0ff' : '#ff5a4e';
+  const top = ranked[0];
+  $('mvp').textContent = top ? `MVP: ${tag(top)} (${top.hits} hits, ${secs(top)}, ${top.near} close calls)` : '';
+  $('podium').innerHTML = ranked.slice(0, 3).map((e, i) => `<span>${['1st', '2nd', '3rd'][i]} ${tag(e)}</span>`).join('');
+  $('survivors').innerHTML = '<b>Survivors</b>' + (alive.map(e => `<p>${tag(e)}<br>SURVIVED ${secs(e)}, ${e.near} close calls</p>`).join('') || '<p>No survivors</p>');
+  $('cars').innerHTML = '<b>Cars</b>' + cars.map(e => `<p>${tag(e)}<br>${e.hits} hits, ${e.surv ? 'CONVERTED after ' + secs(e) : 'STARTING CAR'}</p>`).join('');
+}
+const nick = $('nick');
+try { nick.value = localStorage.getItem('hitshift-nick') || ''; } catch {}
+function enter(first) {
+  sfx.unlock(); banner('');
+  const n = sanitizeNick(nick.value);
+  try { localStorage.setItem('hitshift-nick', n); } catch {}
+  net.open({ ...first, nick: n });
+}
+const tell = (type, extra = {}) => net.send({ type, roomCode: code, matchSeq: seq, ...extra });
+$('create').onclick = () => enter({ type: 'create_room' });
+$('joinBtn').onclick = () => enter({ type: 'join_room', code: $('join').value.trim().toUpperCase() });
+$('join').onkeydown = e => { if (e.key === 'Enter') $('joinBtn').click(); };
+$('copy').onclick = () => navigator.clipboard?.writeText(code).then(() => banner('Code copied', 1500), () => banner('Copy failed, select the code by hand'));
+$('start').onclick = () => { sfx.unlock(); tell('start_match'); };
+$('rematch').onclick = () => tell('rematch');
+$('back').onclick = () => tell('return_lobby');
+$('bots').onchange = () => tell('set_bots', { bots: Number($('bots').value) });
+$('role').onchange = () => tell('set_role', { role: $('role').value });
+for (const b of document.querySelectorAll('.leave')) b.onclick = () => { tell('leave_room'); goHome(); };
+const muteLabel = () => { $('mute').textContent = sfx.isMuted() ? 'Sound off' : 'Sound on'; };
+$('mute').onclick = () => { sfx.unlock(); sfx.toggleMute(); muteLabel(); $('mute').blur(); };
+muteLabel();
+
+// ---------- Input ----------
+const keys = new Set(), pressed = { dive: false, wall: false, emp: false };
+const down = k => (keys.has(k) ? 1 : 0);
+function sendInput() {
+  if (!snap || (snap.state !== PLAYING && snap.state !== COUNTDOWN)) return;
+  tell('input', { serverTick: snap.serverTick, ax: down('KeyD') - down('KeyA'), az: down('KeyS') - down('KeyW'),
+    drift: keys.has('Space') || keys.has('ShiftLeft'), ...pressed });
+  pressed.dive = pressed.wall = pressed.emp = false;
+}
+addEventListener('keydown', e => {
+  if (['INPUT', 'SELECT', 'BUTTON'].includes(e.target?.tagName)) return;
+  if (e.code === 'Space') e.preventDefault();
+  keys.add(e.code);
+  if (e.repeat) return;
+  if (e.code === 'KeyR' && snap?.state === ENDED) return tell('rematch');
+  if (snap?.state !== PLAYING) return;
+  const k = { Space: 'dive', KeyQ: 'wall', KeyE: 'emp' }[e.code];
+  if (k) pressed[k] = true;
+  sendInput();
+});
+addEventListener('keyup', e => { keys.delete(e.code); sendInput(); });
+addEventListener('blur', () => { keys.clear(); sendInput(); });
+setInterval(sendInput, 50); // one heartbeat for the page's lifetime
+
+// ---------- Entities keyed by playerId ----------
+function makeView(e) {
+  const me = e.id === myId, m = e.car ? makeCar(me) : makeHuman(me ? 0x14e0ff : 0x1fd67a, me);
+  const plate = $('plates').appendChild(Object.assign(document.createElement('div'), { className: 'plate' }));
+  scene.add(m.g);
+  return { ...m, car: e.car, plate };
+}
+function removeView(v) { destroy(v.g); v.plate.remove(); }
+const lerp = (a, b, k) => a + (b - a) * k;
+const turn = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
+function drawEntities(dt, time) {
+  if (!buffer.length) return;
+  // Play about 3 ticks (100 ms) behind the newest snapshot, correcting clock drift gently.
+  const goal = snap.serverTick - 3;
+  renderTick += dt * 30; renderTick += (goal - renderTick) * Math.min(1, dt * 2);
+  if (Math.abs(goal - renderTick) > 15) renderTick = goal;
+  let i = buffer.length - 1;
+  while (i > 0 && buffer[i].serverTick > renderTick) i--;
+  const A = buffer[i], B = buffer[i + 1] || A;
+  const k = B === A ? 0 : clamp((renderTick - A.serverTick) / (B.serverTick - A.serverTick), 0, 1);
+  const seen = new Set();
+  for (const e of snap.ents) {
+    seen.add(e.id);
+    const a = A.ents.find(o => o.id === e.id) || e, b = B.ents.find(o => o.id === e.id) || a;
+    let v = views.get(e.id);
+    if (!v || v.car !== e.car) { if (v) removeView(v); v = makeView(e); views.set(e.id, v); }
+    const p = v.g.position;
+    p.set(lerp(a.x, b.x, k), 0, lerp(a.z, b.z, k));
+    v.g.rotation.y = turn(a.h, b.h, k);
+    if (v.car) {
+      v.ring.material.opacity = e.safe ? .2 : .9;
+      v.wheels.forEach((w, j) => { w.w.rotation.x += e.fwd / .38 * dt; if (j < 2) w.pivot.rotation.y = e.steer * .45; });
+      v.chassis.rotation.z += (clamp(e.steer * e.fwd * .01, -.14, .14) - v.chassis.rotation.z) * Math.min(1, dt * 10);
+      v.tail.color.set(e.slide || e.brake ? 0xff3344 : 0x8a1020);
+      if (e.slide) emit(p.x - Math.sin(e.h), .25, p.z - Math.cos(e.h), 0xc9b4c4, 1, 1, .4, .6);
+    } else {
+      const moving = Math.hypot(b.x - a.x, b.z - a.z) > .02, swing = moving ? Math.sin(time * 14) * .9 : 0;
+      v.legs.forEach((l, j) => l.rotation.x = j ? -swing : swing);
+      v.arms.forEach((l, j) => l.rotation.x = (j ? swing : -swing) * .8);
+      if (e.t > 0) {
+        const q = 1 - e.t / .35, s = Math.sin(q * Math.PI);
+        v.spin.rotation.x = q * Math.PI * 2; v.spin.scale.set(1 + .25 * s, 1 - .4 * s, 1 + .25 * s);
+        emit(p.x, .2, p.z, 0xd9b8a0, 1, 1.5, .25, .5);
+      } else { v.spin.rotation.x = 0; v.spin.scale.setScalar(1); }
+    }
+  }
+  for (const [id, v] of views) if (!seen.has(id)) { removeView(v); views.delete(id); }
+  for (const w of snap.walls) {
+    if (walls.has(w.id)) continue;
+    const m = mesh(new THREE.BoxGeometry(4, 2, .5), std(0x6a4bd6), w.x, 1, w.z);
+    m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), new THREE.LineBasicMaterial({ color: 0x8ffcff })));
+    m.rotation.y = w.along ? Math.PI / 2 : 0; walls.set(w.id, m);
+  }
+  for (const [id, m] of walls) if (!snap.walls.some(w => w.id === id)) {
+    emit(m.position.x, 1, m.position.z, 0x8a6bff, 30, 7, .22, .8, 15);
+    destroy(m); walls.delete(id);
+  }
+}
+const chevron = flat(new THREE.CircleGeometry(.6, 3, Math.PI * 1.5), glow(0xff3b30), .14);
+function drawThreat() {
+  const me = views.get(myId);
+  let best = null, d = 18;
+  if (me && !me.car && snap?.state === PLAYING) for (const v of views.values()) {
+    const m = v.g.position.distanceTo(me.g.position);
+    if (v.car && m < d) { best = v; d = m; }
+  }
+  chevron.visible = !!best;
+  if (!best) return;
+  const p = me.g.position, a = Math.atan2(best.g.position.x - p.x, best.g.position.z - p.z);
+  chevron.position.set(p.x + Math.sin(a) * 2.2, .14, p.z + Math.cos(a) * 2.2); chevron.rotation.z = a;
+}
+
+// ---------- HUD ----------
+const abilities = [...$('dock').children];
+function drawHud(dt) {
+  const state = snap?.state;
+  $('count').textContent = state === COUNTDOWN ? Math.ceil(snap.timer) : state === PLAYING && snap.timer > DURATION.PLAYING - .7 ? 'GO' : '';
+  if (state === COUNTDOWN || state === PLAYING) {
+    const t = state === PLAYING ? snap.timer : DURATION.PLAYING, n = snap.ents.filter(e => !e.car).length, me = snap.ents.find(e => e.id === myId);
+    $('clock').textContent = t.toFixed(1) + 's'; $('clock').className = t < 15 ? 'urgent' : '';
+    $('hn').textContent = 'HUMANS ' + n; $('cn').textContent = 'CARS ' + (snap.ents.length - n);
+    $('prog').style.width = t / DURATION.PLAYING * 100 + '%';
+    $('dock').hidden = !me || me.car; $('drive').hidden = !me?.car;
+    if (me) ['roll', 'wall', 'emp'].forEach((k, i) => {
+      abilities[i].style.setProperty('--p', me.cd[k] / CD_MAX[k]);
+      abilities[i].dataset.t = me.cd[k] > 0 ? me.cd[k].toFixed(1) + 's' : 'ready';
+    });
+  }
+  if (state === ENDED) { $('auto').textContent = `Lobby in ${Math.ceil(snap.timer)}s`; $('bar').style.width = snap.timer / DURATION.ENDED * 100 + '%'; }
+  for (const el of popups) {
+    el.life = Math.max(0, (el.life || 0) - dt);
+    el.style.opacity = Math.min(1, el.life * 4); el.style.marginTop = -(1 - el.life) * 45 + 'px';
+  }
+  bannerT -= dt; flashT = Math.max(0, flashT - dt);
+  $('banner').hidden = bannerT <= 0; $('flash').style.opacity = flashT * 1.6;
+  for (let i = feed.length - 1; i >= 0; i--) if ((feed[i].life -= dt) <= 0) feed.splice(i, 1);
+  feedEls.forEach((el, i) => {
+    const f = feed[i];
+    el.hidden = !f;
+    if (f) { el.className = 'arc'; el.textContent = f.text; el.style.opacity = Math.min(1, f.life / .4); }
+  });
+}
+function drawPlates() {
+  for (const e of snap?.ents || []) {
+    const v = views.get(e.id);
+    if (!v) continue;
+    proj.copy(v.g.position).setY(2.7).project(camera);
+    v.plate.hidden = (snap.state !== COUNTDOWN && snap.state !== PLAYING) || proj.z > 1 || Math.abs(proj.x) > 1 || Math.abs(proj.y) > .7;
+    v.plate.textContent = e.id === myId ? name(e.name) : tag(e);
+    v.plate.style.background = e.car ? '#ff8a6a' : '#5ff0d0';
+    v.plate.style.transform = `translate(${(proj.x + 1) * innerWidth / 2}px,${(1 - proj.y) * innerHeight / 2}px) translate(-50%,-100%)`;
+  }
+}
+
+// ---------- The only RAF loop (started once, never restarted) ----------
+let last = null, time = 0, frames = 0, fpsTime = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = last === null ? 0 : Math.min((now - last) / 1000, .05);
+  last = now; time += dt;
+  if (snap) drawEntities(dt, time);
+  const focus = views.get(myId) || [...views.values()].find(v => !v.car) || views.values().next().value;
+  if (!focus || snap?.state === LOBBY) {
+    orbit += dt * .12;
+    camera.position.set(Math.sin(orbit) * 42, 30, Math.cos(orbit) * 42); camera.lookAt(0, 0, 0);
+  } else {
+    camTarget.lerp(focus.g.position, 1 - Math.exp(-8 * dt));
+    camera.position.copy(camTarget).add(CAM); camera.lookAt(camTarget.x, 1, camTarget.z);
+  }
+  if (!calm) { camera.position.x += rand(shake); camera.position.y += rand(shake); }
+  shake *= Math.exp(-10 * dt); kick *= Math.exp(-7 * dt);
+  camera.fov = 55 + (calm ? 0 : kick); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+  for (let i = rings.length - 1; i >= 0; i--) {
+    const r = rings[i], q = (r.userData.t += dt) / .5;
+    r.scale.setScalar(1 + q * 9); r.material.opacity = Math.max(0, 1 - q);
+    if (q >= 1) { destroy(r); rings.splice(i, 1); }
+  }
+  drawThreat(); updateParticles(dt); drawHud(dt); drawPlates();
+  renderer.render(scene, camera);
+  frames++;
+  if (now - fpsTime >= 500) { $('fps').textContent = 'FPS ' + Math.round(frames * 1000 / (now - fpsTime)); frames = 0; fpsTime = now; }
+}
+ui();
+requestAnimationFrame(frame);
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>
